@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ascendia - Treino RPG</title>
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- Google Fonts: Cinzel -->
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap" rel="stylesheet">
+
+<!-- Lucide Icons -->
+<script src="https://unpkg.com/lucide@latest"></script>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#c1a461">
+
+<style>
+body { background-color: #0a0a0a; color: #e0e0e0; font-family: 'Cinzel', serif; user-select: none; }
+.gold-text { color: #c1a461; }
+.gold-bg { background-color: #c1a461; }
+.panel-bg { background-color: #151515; }
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #c1a46122; border-radius: 10px; }
+.progress-bar-glow { box-shadow: 0 0 12px rgba(193,164,97,0.5); transition: width 1s ease-out; }
+button:active { transform: scale(0.95); }
+</style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+
+<div class="max-w-6xl mx-auto">
+<header class="flex flex-col md:flex-row justify-between items-start md:items-end mb-10 border-b-2 border-yellow-900/30 pb-6">
+<div>
+<h1 id="total-level" class="text-5xl md:text-7xl font-bold tracking-tighter mb-1 gold-text" style="text-shadow: 2px 2px 4px black;">LEVEL 1</h1>
+<p class="text-xs tracking-[0.3em] opacity-50 uppercase">Ascendia - Evolua seu corpo como um herói</p>
+</div>
+<div class="mt-6 md:mt-0 flex flex-col gap-2 min-w-[220px]">
+<div class="flex justify-between border-b border-gold-500/20 pb-1">
+<span class="gold-text text-xs uppercase tracking-widest italic">Runas Acumuladas</span>
+<span id="total-runes" class="font-mono text-xl">0.00</span>
+</div>
+<div class="flex justify-between items-center text-xs opacity-40 italic">
+<span id="save-status">Sincronizado Localmente</span>
+</div>
+</div>
+</header>
+
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-10">
+<div class="lg:col-span-7 space-y-4">
+<h2 class="text-sm tracking-widest mb-6 opacity-40 uppercase">Estatísticas do Herói</h2>
+<div id="attributes-list" class="grid grid-cols-1 gap-3"></div>
+</div>
+
+<div class="lg:col-span-5">
+<div class="sticky top-8 p-6 rounded-lg border border-yellow-900/20 shadow-2xl panel-bg">
+<div class="text-center mb-8 border-b border-gold-500/10 pb-4">
+<h3 class="text-lg tracking-[0.2em] font-bold gold-text">OFERECER ESFORÇO</h3>
+<p class="text-[10px] opacity-40 uppercase tracking-widest mt-1">Converte seus treinos em poder</p>
+</div>
+<div id="controls-list" class="space-y-6 overflow-y-auto max-h-[65vh] pr-2"></div>
+<div class="mt-10 pt-6 border-t border-gold-500/10 text-center opacity-20 italic text-sm">
+"Não há descanso para aquele que busca a perfeição."
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<script>
+// CONFIG
+const ATTRIBUTE_CONFIG = [
+{ id: 'peito', name: 'PEITO', sub: 'Flexões, Paralelas (Dips)', icon: 'heart', unit: 'rep', xpPerUnit: 0.01 },
+{ id: 'costas', name: 'COSTAS', sub: 'Barra Fixa, Pull-ups, Remadas', icon: 'sword', unit: 'rep', xpPerUnit: 0.02 },
+{ id: 'biceps', name: 'BÍCEPS', sub: 'Barras, Chin-ups, Pegadas', icon: 'target', unit: 'rep', xpPerUnit: 0.02 },
+{ id: 'triceps', name: 'TRÍCEPS', sub: 'Solo, Dips, Extensões', icon: 'activity', unit: 'rep', xpPerUnit: 0.01 },
+{ id: 'pernas', name: 'PERNAS', sub: 'Agacham., Afundo, Pistol', icon: 'shield', unit: 'rep', xpPerUnit: 0.01 },
+{ id: 'core', name: 'CORE / ABDÔMEN', sub: 'Prancha, Abs, L-sit', icon: 'zap', unit: 'min', xpPerUnit: 0.2 },
+{ id: 'cardio', name: 'CARDIO / RESIST.', sub: 'Corrida, Corda, HIIT', icon: 'flame', unit: 'min', xpPerUnit: 0.0333 },
+{ id: 'mobilidade', name: 'MOBILIDADE', sub: 'Alongamentos, Yoga', icon: 'eye', unit: 'min', xpPerUnit: 0.0333 },
+{ id: 'mental', name: 'MENTAL / FOCO', sub: 'Meditação, Respiração', icon: 'brain', unit: 'min', xpPerUnit: 0.0333 },
+{ id: 'estudos', name: 'ESTUDOS', sub: 'Leitura, Cursos, Técnico', icon: 'book', unit: 'min', xpPerUnit: 0.0167 }
+];
+
+let statsXP = JSON.parse(localStorage.getItem('ascendia_xp')) || {};
+ATTRIBUTE_CONFIG.forEach(a => { if(statsXP[a.id]===undefined) statsXP[a.id]=0; });
+
+function getXPForLevel(level){ return level<=1?1:parseFloat(Math.pow(1.55,level-1).toFixed(2)); }
+function calculateProgress(xpTotal){ let xp=xpTotal; let level=1; let needed=getXPForLevel(level); while(xp>=needed && level<99){ xp-=needed; level++; needed=getXPForLevel(level);} return {level,currentXPInLevel:xp,neededXPForNext:needed}; }
+
+function render(){
+const attrList=document.getElementById('attributes-list');
+const ctrlList=document.getElementById('controls-list');
+const totalLevelEl=document.getElementById('total-level');
+const totalRunesEl=document.getElementById('total-runes');
+let aggregateLevel=0,aggregateXP=0;
+
+attrList.innerHTML=''; ctrlList.innerHTML='';
+
+ATTRIBUTE_CONFIG.forEach(attr=>{
+const totalXP=statsXP[attr.id];
+const info=calculateProgress(totalXP);
+aggregateLevel+=info.level; aggregateXP+=totalXP;
+const progressPercent=(info.currentXPInLevel/info.neededXPForNext)*100;
+
+const attrCard=document.createElement('div');
+attrCard.className="relative p-4 bg-white/[0.02] border border-white/5 hover:border-yellow-900/40 transition-all rounded-sm";
+attrCard.innerHTML=`
+<div class="flex items-center justify-between mb-3">
+<div class="flex items-center gap-4">
+<div class="p-2.5 bg-black/60 rounded-full border border-gold-500/20">
+<i data-lucide="${attr.icon}" class="w-5 h-5 gold-text"></i>
+</div>
+<div>
+<div class="flex flex-col">
+<span class="text-xl tracking-wider font-bold gold-text">${attr.name}</span>
+<span class="text-[10px] opacity-40 italic uppercase tracking-tighter">${attr.sub}</span>
+</div></div></div>
+<div class="text-3xl font-mono italic opacity-90">${info.level}</div>
+</div>
+<div class="h-1 w-full bg-black/80 relative overflow-hidden">
+<div class="h-full gold-bg" style="width:0%"></div>
+</div>
+<div class="mt-1 text-right text-[9px] opacity-30 font-mono">${info.currentXPInLevel.toFixed(2)} / ${info.neededXPForNext.toFixed(2)} XP</div>
+`;
+attrList.appendChild(attrCard);
+
+const bar=attrCard.querySelector('.gold-bg');
+setTimeout(()=>{ bar.style.width=progressPercent+'%'; },50);
+
+const unitLabel=attr.unit==='rep'?'reps':'min';
+const ctrlItem=document.createElement('div');
+ctrlItem.className="flex flex-col gap-2 p-2 group";
+ctrlItem.innerHTML=`
+<div class="flex justify-between items-center border-l-2 border-gold-500/10 pl-3 group-hover:border-gold-500/50">
+<span class="text-xs uppercase font-bold tracking-widest opacity-80">${attr.name}</span>
+<span class="text-[10px] font-mono opacity-30 italic">${(totalXP/attr.xpPerUnit).toFixed(0)} ${unitLabel} tot.</span>
+</div>
+<div class="flex gap-1.5 pl-3">
+${attr.unit==='rep'?`
+<button title="Adiciona ${10*attr.xpPerUnit} XP" onclick="addXP('${attr.id}',10)" class="btn-ctrl flex-1 border border-white/10 p-2 text-xs"><b>+10</b><br><span class="text-[8px] opacity-50">REPS</span></button>
+<button title="Adiciona ${50*attr.xpPerUnit} XP" onclick="addXP('${attr.id}',50)" class="btn-ctrl flex-1 border border-white/10 p-2 text-xs"><b>+50</b><br><span class="text-[8px] opacity-50">REPS</span></button>
+<button title="Adiciona ${100*attr.xpPerUnit} XP" onclick="addXP('${attr.id}',100)" class="btn-ctrl flex-1 border border-yellow-600/50 gold-text p-2 text-xs bg-yellow-600/5"><b>+100</b><br><span class="text-[8px] opacity-50">REPS</span></button>
+`:`
+<button title="Adiciona ${5*attr.xpPerUnit} XP" onclick="addXP('${attr.id}',5)" class="btn-ctrl flex-1 border border-white/10 p-2 text-xs"><b>+5</b><br><span class="text-[8px] opacity-50">MIN</span></button>
+<button title="Adiciona ${30*attr.xpPerUnit} XP" onclick="addXP('${attr.id}',30)" class="btn-ctrl flex-1 border border-white/10 p-2 text-xs"><b>+30</b><br><span class="text-[8px] opacity-50">MIN</span></button>
+<button title="Adiciona ${60*attr.xpPerUnit} XP" onclick="addXP('${attr.id}',60)" class="btn-ctrl flex-1 border border-yellow-600/50 gold-text p-2 text-xs bg-yellow-600/5"><b>+60</b><br><span class="text-[8px] opacity-50">MIN</span></button>
+`}
+<button onclick="resetAttr('${attr.id}')" class="px-2 py-1 text-red-900/40 hover:text-red-600 text-[9px] border border-red-900/10 transition-colors font-bold">CLR</button>
+</div>
+`;
+ctrlList.appendChild(ctrlItem);
+});
+
+totalLevelEl.innerText=`LEVEL ${aggregateLevel-(ATTRIBUTE_CONFIG.length-1)}`;
+totalRunesEl.innerText=aggregateXP.toFixed(2);
+lucide.createIcons();
+}
+
+window.addXP=function(id,units){ const attr=ATTRIBUTE_CONFIG.find(a=>a.id===id); statsXP[id]+=(units*attr.xpPerUnit); save(); render(); }
+window.resetAttr=function(id){ if(confirm("Deseja resetar o progresso desta categoria?")){ statsXP[id]=0; save(); render(); } }
+
+function save(){ localStorage.setItem('ascendia_xp',JSON.stringify(statsXP)); const status=document.getElementById('save-status'); status.innerText="Progresso Salvo!"; status.classList.add('gold-text'); setTimeout(()=>{ status.innerText="Sincronizado Localmente"; status.classList.remove('gold-text'); },2000); }
+
+render();
+
+// Service Worker PWA
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('./sw.js').then(()=>console.log('Service Worker registrado!')).catch(err=>console.log('Falha ao registrar SW:',err)); }
+</script>
+</body>
+</html>
